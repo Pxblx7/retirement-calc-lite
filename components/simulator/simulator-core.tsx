@@ -49,6 +49,8 @@ export function SimulatorCore({ seoTemplate }: SimulatorCoreProps) {
     }
   })
   const [result, setResult] = useState<SimulationResult | null>(null)
+  // Inputs behind the result on screen, so the tips don't use unsimulated edits
+  const [simulated, setSimulated] = useState<{ config: SimConfig; pprList: PPRConfig[] } | null>(null)
   const [aiTrigger, setAiTrigger] = useState(0)
   const { t, locale } = useI18n()
   const searchParams = useSearchParams()
@@ -86,12 +88,12 @@ export function SimulatorCore({ seoTemplate }: SimulatorCoreProps) {
     setConfig(found.config)
     // Rehydrate the per-account PPR list. Legacy scenarios (saved before pprList was
     // persisted) fall back to a single account reconstructed from the aggregated bucket.
-    if (found.pprList && found.pprList.length > 0) {
-      setPPRList(found.pprList)
-    } else {
-      setPPRList(pprListFromAggregated(found.config.ppr))
-    }
+    const foundPPRs = found.pprList && found.pprList.length > 0
+      ? found.pprList
+      : pprListFromAggregated(found.config.ppr)
+    setPPRList(foundPPRs)
     setResult(found.result)
+    setSimulated({ config: found.config, pprList: foundPPRs })
     setEditingScenarioId(found.id)
     setEditingScenarioName(found.name)
   }, [searchParams, scenarios, isLoading])
@@ -184,6 +186,7 @@ export function SimulatorCore({ seoTemplate }: SimulatorCoreProps) {
 
       const res = simulatePlan(simConfig)
       setResult(res)
+      setSimulated({ config: simConfig, pprList })
       // Also keep config in sync so child components show correct data
       setConfig(simConfig)
 
@@ -276,9 +279,9 @@ export function SimulatorCore({ seoTemplate }: SimulatorCoreProps) {
             </section>
 
             {/* AI Recommendations */}
-            {result && (
+            {simulated && (
               <section id="ai-tips">
-                <AITips config={config} result={result} triggerFetch={aiTrigger} />
+                <AITips config={simulated.config} pprList={simulated.pprList} triggerFetch={aiTrigger} />
               </section>
             )}
 

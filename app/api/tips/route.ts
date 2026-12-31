@@ -2,12 +2,20 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { createHash } from "crypto";
 import { unstable_cache } from "next/cache";
 import { z } from "zod";
-import { parseTips } from "@/lib/tips";
+import type { SimConfig } from "@/lib/simulation";
+import { buildTips, calculateTipFacts, parseTipTexts, type TipFacts } from "@/lib/tips";
 
 // ─── M2: Input validation schema ─────────────────────────────────────────────
-// All fields are validated for type, sign, and realistic range BEFORE being
-// interpolated into the Gemini prompt, preventing prompt injection via type
-// coercion (e.g. passing a script string as "currentAge").
+// The simulation inputs. The server runs the simulator with them, so every
+// amount in a tip matches what the app shows. All fields are checked for type
+// and realistic range.
+
+const bucket = {
+  initialBalance:              z.number().min(0).max(100_000_000),
+  monthlyContribution:         z.number().min(0).max(500_000),
+  annualReturn:                z.number().min(-0.5).max(1),
+  annualContributionIncrement: z.number().min(0).max(1).optional(),
+};
 
 const TipsBodySchema = z.object({
   // Bounds match the simulator's UI validation in simulator-core.tsx (real-time
@@ -16,22 +24,15 @@ const TipsBodySchema = z.object({
   currentAge:          z.number().int().min(1).max(120),
   retirementAge:       z.number().int().min(1).max(120),
   planningHorizonAge:  z.number().int().min(1).max(110),
-  inflation:           z.number().min(0).max(50),
-  aforeBalance:        z.number().min(0).max(100_000_000),
-  aforeMonthly:        z.number().min(0).max(500_000),
-  aforeMonthlyNPV:     z.number().min(0),
-  pprBalance:          z.number().min(0).max(100_000_000),
-  pprMonthly:          z.number().min(0).max(500_000),
-  pprMonthlyNPV:       z.number().min(0),
-  privateBalance:      z.number().min(0).max(100_000_000),
-  privateMonthly:      z.number().min(0).max(500_000),
-  privateMonthlyNPV:   z.number().min(0),
-  totalMonthlyFuture:  z.number().min(0),
-  totalMonthlyNPV:     z.number().min(0),
+  inflation:           z.number().min(0).max(0.5),
+  afore:               z.object({ ...bucket, grossSalary: z.number().min(0).max(100_000_000) }),
+  ppr:                 z.object({ ...bucket, satRefund: z.number().min(0).max(100_000_000) }),
+  private:             z.object(bucket),
   pprTaxArticles:      z.array(z.enum(["art151", "art93"])).default([]),
+}).refine((b) => b.currentAge < b.retirementAge && b.retirementAge < b.planningHorizonAge, {
+  message: "Ages must go in order",
+  path: ["retirementAge"],
 });
-
-type TipsBody = z.infer<typeof TipsBodySchema>;
 
 // ─── M2: In-memory rate limiter ───────────────────────────────────────────────
 // Provides best-effort protection against quota abuse within a single warm
@@ -67,108 +68,61 @@ const model = genAI.getGenerativeModel({
   model: "gemini-3.1-flash-lite",
 });
 
-const currentYear = new Date().getFullYear();
-
-// ─── Fallback tips (shown when Gemini is unavailable) ─────────────────────────
-
-function getFallbackTips(hasPPRArt151: boolean) {
-  return [
-    {
-      tip_es: hasPPRArt151
-        ? "Considera aumentar tu aportación al PPR para maximizar tu devolución del SAT el próximo año."
-        : "Considera aumentar tu aportación al PPR (Art. 93) para maximizar tu pensión libre de impuestos a los 65 años.",
-      tip_en: hasPPRArt151
-        ? "Consider increasing your PPR contribution to maximize your SAT refund next year."
-        : "Consider increasing your PPR (Art. 93) contribution to maximize your tax-free pension at age 65.",
-      icon: "💰",
-      impact: "Alto",
-    },
-    {
-      tip_es: "Diversifica tu ahorro privado en instrumentos que superen la inflación estimada.",
-      tip_en: "Diversify your private savings into instruments that beat estimated inflation.",
-      icon: "📈",
-      impact: "Medio",
-    },
-    {
-      tip_es: "Revisa tu estado de cuenta de la AFORE para asegurar que tus datos estén actualizados.",
-      tip_en: "Check your AFORE statement to ensure your data is up to date.",
-      icon: "📋",
-      impact: "Bajo",
-    },
-  ];
-}
-
-// ─── Exact-config hash ────────────────────────────────────────────────────────
-// Hash the validated body so identical inputs always return the same cache
-// entry (no redundant Gemini call), while any change produces a fresh call.
-
-function getBodyHash(body: object): string {
-  return createHash("sha256")
-    .update(JSON.stringify(body))
-    .digest("hex")
-    .slice(0, 24);
-}
-
 // ─── Cached Gemini call ───────────────────────────────────────────────────────
-// revalidate: 604800 = 7 days — if inputs haven't changed, advice won't change.
+// The prompt has no amounts, so people with the same ages and accounts share an
+// entry. revalidate: 604800 = 7 days.
 
-function buildCachedGeminiCall(prompt: string, hash: string) {
+function getCachedTexts(prompt: string) {
+  const hash = createHash("sha256").update(prompt).digest("hex").slice(0, 24);
   return unstable_cache(
     async () => {
       const result = await model.generateContent(prompt);
-      // Throws on a malformed answer: nothing is cached and the route returns
-      // the fallback tips.
-      return JSON.stringify(parseTips(result.response.text()));
+      // Throws when no tip is valid: nothing is cached and the route uses the
+      // fallback texts.
+      return parseTipTexts(result.response.text());
     },
-    // v2: drops answers written with the old Ley 97 rule
-    ["gemini-ai-tips-v2", hash],
+    ["gemini-ai-tips-v3", hash],
     { revalidate: 604800, tags: [`ai-tips-${hash}`] }
-  );
+  )();
 }
 
 // ─── Prompt builder ───────────────────────────────────────────────────────────
 
-function buildPrompt(data: TipsBody, hasPPRArt151: boolean): string {
-  const {
-    currentAge, retirementAge, planningHorizonAge, inflation,
-    aforeBalance, aforeMonthly, aforeMonthlyNPV,
-    pprBalance, pprMonthly, pprMonthlyNPV,
-    privateBalance, privateMonthly, privateMonthlyNPV,
-    totalMonthlyNPV,
-  } = data;
+const TIP_TOPICS: Record<TipFacts["kind"], string> = {
+  ppr: "aportar {aporte} más al mes al PPR",
+  private: "ahorrar {aporte} más al mes por su cuenta, por ejemplo recortando gastos hormiga",
+  age: "retirarse a los {edad} años en lugar de la edad actual de retiro",
+};
 
-  return `Eres un asesor financiero experto en retiro en México. El año actual es ${currentYear}.
+function buildPrompt(config: SimConfig, facts: TipFacts[], hasPPRArt151: boolean): string {
+  const saves = (b: { initialBalance: number; monthlyContribution: number }) =>
+    b.initialBalance > 0 || b.monthlyContribution > 0 ? "sí" : "todavía no";
 
-Datos del usuario (Valores monetarios en pesos de ${currentYear} / VPN cuando se indique):
-- Edad actual: ${currentAge} años. Retiro a los ${retirementAge}. Horizonte hasta los ${planningHorizonAge}.
-- Inflación esperada: ${inflation}%.
-- AFORE: Saldo $${aforeBalance}, Aportación mensual $${aforeMonthly}, Pensión futura (VPN): $${aforeMonthlyNPV}/mes.
-- PPR: Saldo $${pprBalance}, Aportación mensual $${pprMonthly}, Pensión futura (VPN): $${pprMonthlyNPV}/mes.
-  - Artículo fiscal del PPR: ${hasPPRArt151 ? "Art. 151 (deducible, con devolución SAT)" : "Art. 93 (exento a los 65+, sin devolución SAT)"}
-- Ahorro Privado: Saldo $${privateBalance}, Aportación mensual $${privateMonthly}, Retiro futuro (VPN): $${privateMonthlyNPV}/mes.
-- Pensión Total en pesos de ${currentYear} (VPN): $${totalMonthlyNPV}/mes.
+  return `Eres un asesor financiero experto en retiro en México (Ley 97). Escribes recomendaciones cortas para una persona.
 
-Genera EXACTAMENTE 3 recomendaciones financieras NUMÉRICAS y personalizadas. 
+Perfil:
+- Tiene ${config.currentAge} años y planea retirarse a los ${config.retirementAge}.
+- Ahorra en AFORE: ${saves(config.afore)}. Ahorra en un PPR: ${saves(config.ppr)}. Tiene ahorro privado: ${saves(config.private)}.
+- Artículo fiscal del PPR: ${hasPPRArt151 ? "Art. 151 (deducible)" : "Art. 93 (sin devolución del SAT)"}.
+
+La app ya calculó cada cambio. Escribe una recomendación para cada clave:
+${facts.map((f) => `- "${f.kind}": ${TIP_TOPICS[f.kind]}. La pensión total sube {aumento} al mes y llega a {total} al mes.`).join("\n")}
 
 REGLAS CRÍTICAS:
-1) IMPORTANTE: Expresa SIEMPRE los montos monetarios en términos de VPN (poder adquisitivo del año ${currentYear}). Si sugieres un aumento en la pensión, calcula y menciona su equivalente en VPN.
-2) Ejemplo: 'Aumentar tu PPR en $1,000 MXN podría elevar tu pensión mensual en aproximadamente $X MXN en poder adquisitivo de hoy (VPN)'.
-3) Sé realista: no sugieras aumentos de ahorro desproporcionados al perfil actual.
-4) Varía el enfoque: un tip sobre beneficios fiscales, otro sobre gastos hormiga o ahorro privado, y otro sobre la edad de retiro o inflación. REGLA ESPECIAL: Solo sugiere aprovechar la devolución del SAT si el usuario tiene al menos un PPR bajo Art. 151.
-5) LEY 97 (MÉXICO): Si el usuario se retira entre los 60 y los 64 años, NO menciones porcentajes de reducción por edad (75%, 80%, etc.): son de la Ley 73. Explica que la pensión es menor porque ahorra menos años y el saldo debe durar más. Si se retira antes de los 60, explica que esta simulación empieza a pagar el AFORE a los 65 años.
-6) Evita frases genéricas. Usa los números del usuario.
-7) Traduce cada recomendación a inglés también.
+1) No escribas NINGÚN número, monto, porcentaje ni edad, tampoco con palabras ("mil", "el doble", "half"). La app pondrá los valores donde escribas {aporte}, {edad}, {aumento} y {total}.
+2) Usa todos los marcadores de cada recomendación, escritos igual en español y en inglés, sin "$" ni "MXN" al lado.
+3) Di que los montos están en pesos de hoy ("in today's pesos").
+4) Únicas excepciones con cifras: "Art. 151", "Art. 93" y "Ley 97".
+5) ${hasPPRArt151
+    ? 'En "ppr" di que también podría recibir una devolución del SAT, y que no está incluida en el cálculo.'
+    : "NO menciones devoluciones del SAT."}
+6) No menciones reducciones por edad: son de la Ley 73. Retirarse más tarde ayuda porque se ahorran más años y el saldo debe durar menos.
+7) Máximo dos oraciones por idioma. Háblale de tú. Evita frases genéricas.
 
-Responde ÚNICAMENTE en este formato JSON:
-[
-  { 
-    "tip_es": "texto con números en español (usando VPN)", 
-    "tip_en": "text with numbers in English (using NPV)", 
-    "icon": "emoji", 
-    "impact": "Alto/Medio/Bajo" 
-  },
-  ...
-]`;
+Responde ÚNICAMENTE con este JSON:
+{
+${facts.map((f) => `  "${f.kind}": { "tip_es": "texto en español", "tip_en": "text in English", "icon": "emoji" }`).join(",\n")}
+}`;
 }
 
 // ─── Route handler ────────────────────────────────────────────────────────────
@@ -183,52 +137,38 @@ export async function POST(req: Request) {
     );
   }
 
-  let hasPPRArt151 = true;
-
+  let rawBody: unknown = null;
   try {
-    const rawBody = await req.json();
-
-    // M2: Schema validation — reject malformed or out-of-range payloads
-    const parsed = TipsBodySchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return new Response(
-        JSON.stringify({ error: "Invalid input", details: parsed.error.flatten().fieldErrors }),
-        { status: 400, headers: { "Content-Type": "application/json" } }
-      );
-    }
-
-    const body = parsed.data;
-
-    hasPPRArt151 = body.pprTaxArticles.length > 0
-      ? body.pprTaxArticles.some((a) => a === "art151")
-      : true;
-
-    const prompt = buildPrompt(body, hasPPRArt151);
-    const hash = getBodyHash(body);
-
-    // N4: Dev-only cache key logging — never printed in production
-    if (process.env.NODE_ENV === "development") {
-      console.log(`⚡ AI Tips request — cache key: ${hash}`);
-    }
-
-    const getCachedTips = buildCachedGeminiCall(prompt, hash);
-    const jsonString = await getCachedTips();
-
-    // N4: Dev-only response logging
-    if (process.env.NODE_ENV === "development") {
-      console.log("✅ AI Tips response (from cache or Gemini):", jsonString.slice(0, 80));
-    }
-
-    return new Response(jsonString, {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-
-  } catch (error: unknown) {
-    console.error("❌ AI Tips Error:", error);
-    return new Response(JSON.stringify(getFallbackTips(hasPPRArt151)), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
+    rawBody = await req.json();
+  } catch {
+    // Not JSON: the schema below rejects it
   }
+
+  // M2: Schema validation — reject malformed or out-of-range payloads
+  const parsed = TipsBodySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return new Response(
+      JSON.stringify({ error: "Invalid input", details: parsed.error.flatten().fieldErrors }),
+      { status: 400, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
+  const { pprTaxArticles, ...inputs } = parsed.data;
+  const config: SimConfig = { ...inputs, isIndependent: false, yearBase: new Date().getFullYear() };
+  const hasPPRArt151 = pprTaxArticles.length === 0 || pprTaxArticles.includes("art151");
+  const facts = calculateTipFacts(config);
+
+  let texts: Awaited<ReturnType<typeof getCachedTexts>> = {};
+  if (facts.length > 0) {
+    try {
+      texts = await getCachedTexts(buildPrompt(config, facts, hasPPRArt151));
+    } catch (error: unknown) {
+      console.error("❌ AI Tips Error:", error);
+    }
+  }
+
+  return new Response(JSON.stringify(buildTips(facts, texts, hasPPRArt151)), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
 }

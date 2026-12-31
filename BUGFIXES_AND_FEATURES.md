@@ -179,6 +179,16 @@
 **Solution:** The answer is validated first. If it is malformed, nothing is cached and the fallback tips are shown.  
 **Files:** `lib/tips.ts`, `app/api/tips/route.ts`
 
+**Bug 22 — AI Tips Showed Amounts Invented by Gemini**  
+**Problem:** The prompt asked Gemini to calculate the pension increase. For the default inputs it said that retiring at 65 instead of 60 adds about $900 a month, and the simulator says $330.  
+**Solution:** The server runs the simulator once per tip (more PPR, more private savings, later retirement). Gemini writes text with placeholders such as `{aumento}` and the app fills them in. A text with a number of its own is replaced by a fallback text with the same calculated amounts.  
+**Files:** `lib/tips.ts`, `app/api/tips/route.ts`, `components/simulator/ai-tips.tsx`, `components/simulator/simulator-core.tsx`, `lib/i18n.tsx`
+
+**Bug 23 — Art. 93 Users Were Told About SAT Refunds**  
+**Problem:** The simulator did not pass the PPR accounts to the tips, so every user was treated as Art. 151.  
+**Solution:** The accounts are passed. The tips also use the inputs of the simulation on screen, not edits that have not been simulated.  
+**Files:** `components/simulator/simulator-core.tsx`
+
 ### Improvements
 
 - **Navigation:** Header and Footer updated with Blog and Glossary links grouped under "Contenido" / "Content".
