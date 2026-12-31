@@ -23,7 +23,6 @@ export const releases: Release[] = [
   title: "Primer Lanzamiento Oficial 🎉",
   features: [
     "Simulador completo para planear tu retiro en México.",
-    "Calcula tu pensión mínima garantizada del AFORE.",
     "Agrega y compara múltiples cuentas y estrategias de PPR.",
     "Recomendaciones personalizadas mediante Inteligencia Artificial impulsada por Gemini.",
     "Soporte para Guardar y Comparar escenarios en tiempo real.",
