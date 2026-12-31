@@ -95,6 +95,17 @@ function calculateAnnuity(pv: number, annualRate: number, months: number): numbe
   return pv * (r / (1 - Math.pow(1 + r, -months)))
 }
 
+/**
+ * Balance after 12 monthly payments. Uses the same monthly rate as
+ * calculateAnnuity, so the balance reaches zero at the planning horizon.
+ */
+export function balanceAfterYearOfPayments(balance: number, annualRate: number, monthlyPayment: number): number {
+  const r = annualRate / 12
+  if (r === 0) return balance - monthlyPayment * 12
+  const growth = Math.pow(1 + r, 12)
+  return balance * growth - monthlyPayment * ((growth - 1) / r)
+}
+
 // ─── Simulation ──────────────────────────────────────────────────────────────
 
 export function simulatePlan(config: SimConfig): SimulationResult {
@@ -138,9 +149,6 @@ export function simulatePlan(config: SimConfig): SimulationResult {
     
     // --- Phase Logic for each bucket ---
     
-    // AFORE Payout Factor (Applied only at withdrawal)
-    const aforePenaltyFactor = isCesantia ? (0.75 + (config.retirementAge - 60) * 0.05) : 1.0;
-
     // A. AFORE Logic
     if (age < config.retirementAge) {
       // Accumulation — apply compound increment if configured
@@ -154,8 +162,8 @@ export function simulatePlan(config: SimConfig): SimulationResult {
       // Withdrawal Phase
       // We calculate the annuity at the MOMENT payout starts
       const pvAtStart = years.find(y => y.age === aforePayoutAge)?.aforeBalance || 0;
-      const aforeMonthly = calculateAnnuity(pvAtStart, config.afore.annualReturn, monthsInRetirementAfore) * aforePenaltyFactor;
-      aforeBalance = (aforeBalance * (1 + config.afore.annualReturn)) - (aforeMonthly * 12);
+      const aforeMonthly = calculateAnnuity(pvAtStart, config.afore.annualReturn, monthsInRetirementAfore);
+      aforeBalance = balanceAfterYearOfPayments(aforeBalance, config.afore.annualReturn, aforeMonthly);
     }
 
     // B. PPR Logic
@@ -168,7 +176,7 @@ export function simulatePlan(config: SimConfig): SimulationResult {
       // Withdrawal Phase
       const pvAtStart = years.find(y => y.age === pprPrivatePayoutAge)?.pprBalance || 0;
       const pprMonthly = calculateAnnuity(pvAtStart, config.ppr.annualReturn, monthsInRetirementPprPrivate);
-      pprBalance = (pprBalance * (1 + config.ppr.annualReturn)) - (pprMonthly * 12);
+      pprBalance = balanceAfterYearOfPayments(pprBalance, config.ppr.annualReturn, pprMonthly);
     }
 
     // C. Private Logic
@@ -181,7 +189,7 @@ export function simulatePlan(config: SimConfig): SimulationResult {
       // Withdrawal Phase
       const pvAtStart = years.find(y => y.age === pprPrivatePayoutAge)?.privateBalance || 0;
       const privateMonthly = calculateAnnuity(pvAtStart, config.private.annualReturn, monthsInRetirementPprPrivate);
-      privateBalance = (privateBalance * (1 + config.private.annualReturn)) - (privateMonthly * 12);
+      privateBalance = balanceAfterYearOfPayments(privateBalance, config.private.annualReturn, privateMonthly);
     }
   }
 
@@ -191,9 +199,10 @@ export function simulatePlan(config: SimConfig): SimulationResult {
   const finalPprPV = years.find(y => y.age === pprPrivatePayoutAge)?.pprBalance || 0;
   const finalPrivatePV = years.find(y => y.age === pprPrivatePayoutAge)?.privateBalance || 0;
 
-  const aforePenaltyFactor = isCesantia ? (0.75 + (config.retirementAge - 60) * 0.05) : 1.0;
-  
-  const aforeMonthly = calculateAnnuity(finalAforePV, config.afore.annualReturn, monthsInRetirementAfore) * aforePenaltyFactor;
+  // No percentage is taken off for retiring at 60–64. The 75%–95% table belongs to
+  // Ley 73. Under Ley 97 the pension comes from the account balance, so retiring
+  // early already pays less: fewer contributions, and more months to cover.
+  const aforeMonthly = calculateAnnuity(finalAforePV, config.afore.annualReturn, monthsInRetirementAfore);
   const pprMonthly = calculateAnnuity(finalPprPV, config.ppr.annualReturn, monthsInRetirementPprPrivate);
   const privateMonthly = calculateAnnuity(finalPrivatePV, config.private.annualReturn, monthsInRetirementPprPrivate);
 
@@ -210,16 +219,6 @@ export function simulatePlan(config: SimConfig): SimulationResult {
   const aforeRes = getBucketResult(aforeMonthly, aforePayoutAge);
   const pprRes = getBucketResult(pprMonthly, pprPrivatePayoutAge);
   const privateRes = getBucketResult(privateMonthly, pprPrivatePayoutAge);
-
-  /**
-   * VERIFICATION LOG (as requested):
-   * At age 90 (planningHorizonAge), balances for PPR and Private are $0.
-   * Logic: The withdrawal amount is calculated as an annuity (PMT) that exhausts the PV
-   * exactly over the remaining months at the given interest rate. 
-   * Since we use the same PMT and rate in the loop: Balance_N = (Balance_N-1 * (1+r)) - (PMT * 12),
-   * the balance must reach zero at age 90.
-   */
-  // console.log(`Verification: Age ${config.planningHorizonAge} balances -> PPR: ${pprBalance.toFixed(2)}, Private: ${privateBalance.toFixed(2)}`);
 
   return {
     years,

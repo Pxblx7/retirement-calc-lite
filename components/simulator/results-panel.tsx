@@ -174,8 +174,8 @@ function SummaryTab({ config, result, pprList, actionButton }: ResultsPanelProps
             <p className="font-bold">⚠️ {locale === "es" ? "Nota Legal (Ley 97)" : "Legal Note (Ley 97)"}</p>
             <p className="opacity-90">
               {locale === "es"
-                ? "La pensión de AFORE se reduce si se solicita antes de los 65 años (ej. 75% a los 60 años). Si te retiras antes de los 60, tu ahorro seguirá creciendo pasivamente, pero el pago de AFORE iniciará legalmente a los 65 años."
-                : "AFORE pensions are reduced if taken before age 65 (e.g., 75% at age 60). If you retire before 60, your savings will grow passively, but the AFORE payout will legally start at age 65."}
+                ? "Entre los 60 y los 64 años no se aplica un porcentaje de reducción, pero tu pensión de AFORE es menor porque ahorras menos años y el saldo debe durar más. Si te retiras antes de los 60, esta simulación deja crecer tu ahorro y empieza a pagar el AFORE a los 65 años."
+                : "No percentage is taken off between ages 60 and 64, but your AFORE pension is lower because you save for fewer years and the balance has to last longer. If you retire before 60, this simulation lets your savings grow and starts paying the AFORE at age 65."}
             </p>
           </div>
         </div>

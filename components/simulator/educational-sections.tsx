@@ -120,15 +120,15 @@ export function RetirementExplainer() {
     {
       title: locale === "es" ? "Jubilación por Vejez (65 años)" : "Old-age Retirement (65 years)",
       body: locale === "es"
-        ? "Con 65 años y las semanas cotizadas requeridas, obtienes el 100% de tu pensión calculada."
-        : "At age 65 with required contribution weeks, you receive 100% of your calculated pension.",
+        ? "Con 65 años y las semanas cotizadas requeridas, te pensionas con el saldo de tu AFORE."
+        : "At age 65 with the required contribution weeks, your pension is paid from your AFORE balance.",
       color: "border-green-500/20 bg-green-500/5",
     },
     {
-      title: locale === "es" ? "Jubilación Anticipada (60 años)" : "Early Retirement (60 years)",
+      title: locale === "es" ? "Cesantía en Edad Avanzada (60 a 64 años)" : "Early Retirement (60 to 64 years)",
       body: locale === "es"
-        ? "Si te retiras a los 60 años, tu pensión se reduce aproximadamente a un 75% de la pensión completa."
-        : "If you retire at age 60, your pension is reduced to approximately 75% of the full pension.",
+        ? "Necesitas las semanas cotizadas requeridas y no tener trabajo remunerado. Con la Ley 97 no hay un porcentaje de reducción por edad: la pensión es menor porque ahorras menos años."
+        : "You need the required contribution weeks and no paid job. Under Ley 97 there is no percentage reduction by age: the pension is lower because you save for fewer years.",
       color: "border-amber-500/20 bg-amber-500/5",
     },
   ]

@@ -159,6 +159,26 @@
 **Solution:** Loosened the Zod bounds in `app/api/tips/route.ts` to `currentAge` / `retirementAge` `[1, 120]` and `planningHorizonAge` `[1, 110]` — exactly matching the simulator's `validateAgesRealtime()`. Added defensive checks in `fetchTips()`: bail with a `console.error` if `!response.ok` or if the body isn't an array, so any future hiccup (rate limiting, validation, Gemini outage) degrades to "no tips shown" instead of crashing the app.  
 **Files:** `app/api/tips/route.ts`, `components/simulator/ai-tips.tsx`
 
+**Bug 18 — AFORE Pension Cut by up to 25% When Retiring at 60–64**  
+**Problem:** The simulator and Goal Tracker multiplied the AFORE pension by 75%–95% at ages 60–64 and labelled it Ley 97. That table belongs to Ley 73 (IMSS procedure 9220-003-330: "Para el otorgamiento de la pensión en edad avanzada en Ley 73…"). Under Ley 97 the pension comes from the balance of the individual account (LSS art. 157).  
+**Solution:** Removed the percentage from both calculations, the on-screen notes and the AI prompt. The tips cache key changed, so tips written with the old rule are dropped. Scenarios saved before this fix keep their old result until they are simulated again.  
+**Files:** `lib/simulation.ts`, `lib/goal-tracker.ts`, `app/api/tips/route.ts`, `components/simulator/results-panel.tsx`, `components/simulator/educational-sections.tsx`
+
+**Bug 19 — Goal Tracker Used a Different AFORE Pension Than the Simulator**  
+**Problem:** For retirement before 65 it kept adding contributions until 65, and at 60–64 it started paying at 65.  
+**Solution:** Contributions stop at retirement and the payout age matches the simulator. A test compares both at five ages.  
+**Files:** `lib/goal-tracker.ts`
+
+**Bug 20 — Balance Left Over at the Planning Horizon**  
+**Problem:** Payments were calculated by month but subtracted once a year, so part of the balance never ran out.  
+**Solution:** The yearly table now applies 12 monthly payments. Pension amounts do not change.  
+**Files:** `lib/simulation.ts`, `lib/ppr-helpers.ts`
+
+**Bug 21 — Malformed AI Answers Were Cached for 7 Days**  
+**Problem:** Gemini's text was cached and returned without checking it.  
+**Solution:** The answer is validated first. If it is malformed, nothing is cached and the fallback tips are shown.  
+**Files:** `lib/tips.ts`, `app/api/tips/route.ts`
+
 ### Improvements
 
 - **Navigation:** Header and Footer updated with Blog and Glossary links grouped under "Contenido" / "Content".
