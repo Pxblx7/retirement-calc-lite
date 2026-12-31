@@ -64,6 +64,7 @@ const translations = {
     // AI Tips
     "ai.loading": "Generating personalized recommendations...",
     "ai.regenerate": "Regenerate tips",
+    "ai.amountsNote": "The simulator calculates the amounts, in today's pesos. AI only writes the text.",
     "ai.cooldown": "Regenerate tips (wait {seconds}s)",
     "ai.waitMessage": "Wait a few seconds before generating new recommendations.",
 
@@ -209,6 +210,7 @@ const translations = {
 
     "ai.loading": "Generando recomendaciones personalizadas...",
     "ai.regenerate": "Regenerar tips",
+    "ai.amountsNote": "El simulador calcula los montos, en pesos de hoy. La IA solo escribe el texto.",
     "ai.cooldown": "Regenerar tips (espera {seconds}s)",
     "ai.waitMessage": "Espera unos segundos antes de generar nuevas recomendaciones.",
 

@@ -33,7 +33,8 @@
 - Recommendations always expressed in NPV (current-year pesos) with explicit mapping from future pesos → NPV.
 - Each recommendation includes: numeric figures (MXN), emoji, impact label (High/Medium/Low).
 - 23-second rate limit cooldown on regenerating tips (client-side).
-- Fallback tips available if AI request fails.
+- The simulator calculates every amount in the tips. Gemini only writes the text around them.
+- If the AI request fails, fallback texts are shown with the same calculated amounts.
 
 ### 🔀 Scenario Comparison (Compare Mode)
 - **Save up to 3 scenarios** from any simulation run, with a custom name.
@@ -141,9 +142,9 @@ npm run test:unit
 | Test file | Coverage |
 |---|---|
 | `tests/unit/simulation.test.ts` | AFORE pension at 60–64 under Ley 97, balances reaching zero at the planning horizon, Goal Tracker matching the simulator |
-| `tests/unit/tips.test.ts` | Accepts a valid list of tips, rejects malformed AI answers |
+| `tests/unit/tips.test.ts` | Tip amounts match the simulator, texts with numbers written by the AI are rejected |
 
-**20/20 tests passing ✅**
+**33/33 tests passing ✅**
 
 ### End-to-End Tests (Playwright)
 

@@ -6,25 +6,19 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { RefreshCw, Sparkles } from "lucide-react"
 import { useI18n } from "@/lib/i18n"
-import type { SimConfig, SimulationResult } from "@/lib/simulation"
+import type { SimConfig } from "@/lib/simulation"
+import type { Tip } from "@/lib/tips"
 import type { PPRConfig } from "@/lib/ppr-helpers"
 import { toast } from "sonner"
 
-interface Tip {
-  tip_es: string
-  tip_en: string
-  icon: string
-  impact: string
-}
-
 interface AITipsProps {
+  /** The inputs of the simulation on screen */
   config: SimConfig
-  result: SimulationResult
   pprList?: PPRConfig[]
   triggerFetch?: number // Used to trigger fetch from parent
 }
 
-export function AITips({ config, result, pprList, triggerFetch }: AITipsProps) {
+export function AITips({ config, pprList, triggerFetch }: AITipsProps) {
   const [tips, setTips] = useState<Tip[]>([])
   const [loading, setLoading] = useState(false)
   const [cooldown, setCooldown] = useState(0)
@@ -45,18 +39,10 @@ export function AITips({ config, result, pprList, triggerFetch }: AITipsProps) {
           currentAge: config.currentAge,
           retirementAge: config.retirementAge,
           planningHorizonAge: config.planningHorizonAge,
-          inflation: config.inflation * 100,
-          aforeBalance: config.afore.initialBalance,
-          aforeMonthly: config.afore.monthlyContribution,
-          aforeMonthlyNPV: result.afore.vpnMonthly,
-          pprBalance: config.ppr.initialBalance,
-          pprMonthly: config.ppr.monthlyContribution,
-          pprMonthlyNPV: result.ppr.vpnMonthly,
-          privateBalance: config.private.initialBalance,
-          privateMonthly: config.private.monthlyContribution,
-          privateMonthlyNPV: result.private.vpnMonthly,
-          totalMonthlyFuture: result.total.futureMonthly,
-          totalMonthlyNPV: result.total.vpnMonthly,
+          inflation: config.inflation,
+          afore: config.afore,
+          ppr: config.ppr,
+          private: config.private,
           pprTaxArticles: pprList?.map(p => p.taxArticle ?? 'art151') ?? [],
         }),
       })
@@ -80,7 +66,7 @@ export function AITips({ config, result, pprList, triggerFetch }: AITipsProps) {
     } finally {
       setLoading(false)
     }
-  }, [config, result, cooldown, t])
+  }, [config, pprList, cooldown, t])
 
   // Handle trigger from parent
   useEffect(() => {
@@ -155,6 +141,7 @@ export function AITips({ config, result, pprList, triggerFetch }: AITipsProps) {
           ))}
         </div>
       )}
+      {!loading && <p className="text-xs text-muted-foreground">{t("ai.amountsNote")}</p>}
     </div>
   )
 }
