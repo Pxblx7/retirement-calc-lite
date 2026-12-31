@@ -25,9 +25,11 @@ test-results/
 playwright-report/
 playwright.config.ts
 e2e/
-tests/
+tests/*
+!tests/unit/
 local_tests/
 *.test.ts
+!tests/unit/*.test.ts
 
 # AI Artifacts
 implementation_plan.md

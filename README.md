@@ -12,7 +12,7 @@
 - **PPR (Personal Retirement Plan):** multi-account support — up to 3 PPR accounts, each with its own balance, monthly contribution, **Annual Increment %**, and projected SAT tax refund. Includes native **Article 151 vs Article 93 toggles** individually, alongside inline curated recommendations for platforms like **Fintual and Rankia**.
 - **Private Savings (CETES, Funds, Stocks):** balance, monthly contribution, **Annual Increment %**, and expected return.
 - **Independent Worker Mode (RESICO / Freelance):** toggles calculations (RFC gen., IVA 0% rules, IMSS M10 notes).
-- **Dynamic legal pension logic (Ley 97):** payout start ages, early retirement penalties (60–64% scale) and passive growth behaviour.
+- **Dynamic legal pension logic (Ley 97):** payout start ages and passive growth behaviour. No percentage is taken off at 60–64: the 75%–95% table belongs to Ley 73.
 
 ### 📊 Results & Insights
 - Estimated future monthly pension in future pesos and NPV (Net Present Value, current-year pesos).
@@ -84,7 +84,7 @@ Built the financial core: 3-instrument simulator, compound interest projections,
 - Prompt engineering: NPV outputs, bilingual results, numeric recommendations, stable temperature (0.8).
 
 ### Phase 5 — Legal & Production Polish
-- Implemented Ley 97: passive growth if retiring < 60, early retirement percentages (60:75%→65+:100%).
+- Implemented Ley 97: passive growth if retiring < 60.
 - UX: legal warnings, tooltips, and info badges to explain reductions and payout ages.
 - Native PDF export via browser print.
 - Deployed on Vercel with env-based API key.
@@ -132,7 +132,7 @@ Built the financial core: 3-instrument simulator, compound interest projections,
 
 ### Unit Tests (Vitest)
 
-Pure-function unit tests covering the financial simulation engine and Goal Tracker math.
+Unit tests for the simulation engine, the Goal Tracker and the AI tips parser. They live in `tests/unit`, so they run on a fresh clone.
 
 ```bash
 npm run test:unit
@@ -140,10 +140,10 @@ npm run test:unit
 
 | Test file | Coverage |
 |---|---|
-| `local_tests/lib/simulation.test.ts` | Annual increment NPV impact, Tax Article 151 vs 93 logic, mixed tax article simulation |
-| `local_tests/lib/goal-tracker.test.ts` | AFORE increment effect on required PPR, multi-PPR proportional distribution |
+| `tests/unit/simulation.test.ts` | AFORE pension at 60–64 under Ley 97, balances reaching zero at the planning horizon, Goal Tracker matching the simulator |
+| `tests/unit/tips.test.ts` | Accepts a valid list of tips, rejects malformed AI answers |
 
-**5/5 tests passing ✅**
+**20/20 tests passing ✅**
 
 ### End-to-End Tests (Playwright)
 

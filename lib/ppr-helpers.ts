@@ -1,4 +1,4 @@
-import type { SimConfig } from './simulation'
+import { balanceAfterYearOfPayments, type SimConfig } from './simulation'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -142,7 +142,7 @@ export function computePPRDetailByYear(
           balance = (balance + contrib * 12) * (1 + ppr.annualReturn) + effectiveSatRefund
         } else {
           // Withdrawal
-          balance = balance * (1 + ppr.annualReturn) - monthlyWithdrawal * 12
+          balance = balanceAfterYearOfPayments(balance, ppr.annualReturn, monthlyWithdrawal)
         }
       }
 

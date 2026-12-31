@@ -2,6 +2,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { createHash } from "crypto";
 import { unstable_cache } from "next/cache";
 import { z } from "zod";
+import { parseTips } from "@/lib/tips";
 
 // ─── M2: Input validation schema ─────────────────────────────────────────────
 // All fields are validated for type, sign, and realistic range BEFORE being
@@ -115,11 +116,12 @@ function buildCachedGeminiCall(prompt: string, hash: string) {
   return unstable_cache(
     async () => {
       const result = await model.generateContent(prompt);
-      const text = result.response.text();
-      const jsonMatch = text.match(/\[[\s\S]*\]/);
-      return jsonMatch ? jsonMatch[0] : text;
+      // Throws on a malformed answer: nothing is cached and the route returns
+      // the fallback tips.
+      return JSON.stringify(parseTips(result.response.text()));
     },
-    ["gemini-ai-tips", hash],
+    // v2: drops answers written with the old Ley 97 rule
+    ["gemini-ai-tips-v2", hash],
     { revalidate: 604800, tags: [`ai-tips-${hash}`] }
   );
 }
@@ -153,7 +155,7 @@ REGLAS CRÍTICAS:
 2) Ejemplo: 'Aumentar tu PPR en $1,000 MXN podría elevar tu pensión mensual en aproximadamente $X MXN en poder adquisitivo de hoy (VPN)'.
 3) Sé realista: no sugieras aumentos de ahorro desproporcionados al perfil actual.
 4) Varía el enfoque: un tip sobre beneficios fiscales, otro sobre gastos hormiga o ahorro privado, y otro sobre la edad de retiro o inflación. REGLA ESPECIAL: Solo sugiere aprovechar la devolución del SAT si el usuario tiene al menos un PPR bajo Art. 151.
-5) LEY 97 (MÉXICO): Si el usuario se retira antes de los 65 años, explica las penalizaciones de 'Cesantía' (ej. 75% a los 60 años, 80% a los 61, etc.) o el hecho de que los pagos de AFORE comienzan legalmente a los 65 años si dejan de trabajar antes de los 60.
+5) LEY 97 (MÉXICO): Si el usuario se retira entre los 60 y los 64 años, NO menciones porcentajes de reducción por edad (75%, 80%, etc.): son de la Ley 73. Explica que la pensión es menor porque ahorra menos años y el saldo debe durar más. Si se retira antes de los 60, explica que esta simulación empieza a pagar el AFORE a los 65 años.
 6) Evita frases genéricas. Usa los números del usuario.
 7) Traduce cada recomendación a inglés también.
 

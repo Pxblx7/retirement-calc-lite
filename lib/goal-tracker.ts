@@ -106,25 +106,23 @@ export function computeGoalThreshold(
   const yearsToRetirement = Math.max(config.retirementAge - config.currentAge, 0)
   const monthsPPRPrivate  = (config.planningHorizonAge - config.retirementAge) * 12
 
-  // AFORE typically pays from age 65 (or retirement age if >= 65)
-  const isCesantia       = config.retirementAge >= 60 && config.retirementAge < 65
-  const aforePayoutAge   = Math.max(config.retirementAge, 65)
-  const aforeAccumYears  = aforePayoutAge - config.currentAge
+  // Same payout age as the simulator: from retirement at 60 or later, else from 65
+  const aforePayoutAge   = config.retirementAge < 60 ? 65 : config.retirementAge
+  const aforeWaitYears   = aforePayoutAge - config.retirementAge
   const monthsAfore      = Math.max((config.planningHorizonAge - aforePayoutAge) * 12, 0)
 
   // --- 1. Project AFORE balance to payout age ---
+  // Contributions stop at retirement; until payout the balance only earns returns
   const aforeFV = fvLoop(
     config.afore.initialBalance,
     config.afore.monthlyContribution,
     config.afore.annualReturn,
-    aforeAccumYears,
+    yearsToRetirement,
     0,
     config.afore.annualContributionIncrement ?? 0,
-  )
-  // Cesantia penalty: ~75% at 60, linearly improving to 100% at 65
-  const penalty       = isCesantia ? 0.75 + (config.retirementAge - 60) * 0.05 : 1.0
-  const aforeMonthly  = annuityPMT(aforeFV, config.afore.annualReturn, monthsAfore) * penalty
-  const aforeNPV      = aforeMonthly / Math.pow(1 + config.inflation, aforeAccumYears)
+  ) * Math.pow(1 + config.afore.annualReturn, aforeWaitYears)
+  const aforeMonthly  = annuityPMT(aforeFV, config.afore.annualReturn, monthsAfore)
+  const aforeNPV      = aforeMonthly / Math.pow(1 + config.inflation, aforePayoutAge - config.currentAge)
 
   // --- 2. Remaining target for PPR + Private ---
   const remainingNPV  = Math.max(0, targetNPVMonthly - aforeNPV)
