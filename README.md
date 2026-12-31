@@ -2,7 +2,7 @@
 
 **See what your pension in Mexico could be, in today's pesos.**
 
-[Open the app](https://miretiromx.pxblx.com) · [Portfolio](https://www.pxblx.com) · [Leer en español](README.es.md)
+[Open the app](https://miretiromx.pxblx.com) · [Portfolio](https://www.pxblx.com)
 
 ![Results for a plan that adds a PPR to the AFORE](docs/images/results-en.png)
 
